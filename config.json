@@ -1,7 +1,7 @@
 {
   "calc": [
     {
-      "from": "2026-11",
+      "from": "2026-12",
       "allowance": 2450,
       "basicDiv": 3,
       "basicMul": 2,
@@ -14,5 +14,5 @@
     "share": "My Overtime: A to Z   |   STARKAR"
   },
   "rate": 1,
-  "rev": 2
+  "rev": 3
 }
