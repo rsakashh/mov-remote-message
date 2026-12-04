@@ -711,7 +711,7 @@ function headerHtml(){
   return '<header class="hd"><div class="hi"><div class="bm">MO</div><div class="ht"><h1>অ্যাডমিন কনসোল</h1><div class="hs">'+OWNER+' / '+REPO+'</div></div><div class="ha"><button class="ib" id="theme" type="button" aria-label="থিম বদলান">'+ic(curTheme()==='dark'?'sun':'moon')+'</button><button class="ib" id="reload" type="button" aria-label="আবার লোড">'+ic('refresh')+'</button><button class="ib" id="lock" type="button" aria-label="লক করুন">'+ic('lock')+'</button></div></div><nav class="nav">'+TABS.map(function(t){return '<button type="button" class="nv'+(S.tab===t[0]?' on':'')+'" data-tab="'+t[0]+'">'+ic(t[2])+'<span>'+t[1]+'</span><i class="dt '+(fl[t[0]]||'')+'"></i></button>';}).join('')+'</nav></header>';
 }
 function dirtyOf(cur){return JSON.stringify(cur.obj)!==S.base[S.tab==='note'?'n':'c'];}
-function dirtyHtml(d,isNote){return '<b><i class="dd'+(d?' on':'')+'"></i>'+(d?'অপ্রকাশিত পরিবর্তন আছে':'প্রকাশিতের সাথে মিল আছে')+'</b><small>'+(isNote?'notice.json':'config.json')+'</small>';}
+function dirtyHtml(d,isNote){return '<b><i class="dd'+(d?' on':'')+'"></i>'+(d?'অপ্রকাশিত পরিবর্তন আছে':'প্রকাশিতের সাথে মিল আছে')+'</b><small>'+(isNote?'notice':'config')+(tgt()==='test'?'-test (🧪 টেস্ট)':' (🌐 লাইভ)')+'.json</small>';}
 function errInner(errs){return ic('alert')+'<div>'+errs.map(esc).join('<br>')+'</div>';}
 function viewMain(){
   var h=headerHtml()+'<main class="wrap">';
@@ -754,7 +754,7 @@ function viewMain(){
   var isNote=S.tab==='note',cur=isNote?buildNotice():buildConfig(),js=JSON.stringify(cur.obj);
   h+='<details class="card code"><summary>'+ic('code')+'<span>প্রকাশের আগে ফাইল দেখুন</span><span class="jsz" id="jsz">'+js.length.toLocaleString('en-US')+(isNote?'':' / 23,000')+'</span>'+ic('chev','cv')+'</summary><pre>'+esc(JSON.stringify(cur.obj,null,2))+'</pre></details>';
   if(cur.errs.length)h+='<div class="al bad" id="errbox">'+errInner(cur.errs)+'</div>';
-  h+='</main><div class="bar"><div class="bi"><div class="st" id="dirty">'+dirtyHtml(dirtyOf(cur),isNote)+'</div><button id="publish" type="button" class="btn'+(S.busy?' busy':'')+'"'+((S.busy||cur.errs.length)?' disabled':'')+'>'+(S.busy?'পাঠানো হচ্ছে…':ic('send')+'প্রকাশ করুন')+'</button></div></div>';
+  h+=targetCard()+'</main><div class="bar"><div class="bi"><div class="st" id="dirty">'+dirtyHtml(dirtyOf(cur),isNote)+'</div><button id="publish" type="button" class="btn'+(S.busy?' busy':'')+'"'+((S.busy||cur.errs.length)?' disabled':'')+'>'+(S.busy?'পাঠানো হচ্ছে…':ic('send')+'প্রকাশ করুন')+'</button></div></div>';
   return h;
 }
 function fmtDT(iso){var d=new Date(iso);return isNaN(d.getTime())?iso:d.getDate()+'/'+(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());}
@@ -862,6 +862,8 @@ function bindMain(){
     S.busy=false;render();window.scrollTo(0,0);
   };});
   if($('publish'))$('publish').onclick=publish;
+  qa('[data-tg]',function(b){b.onclick=function(){S.target=b.getAttribute('data-tg');render();};});
+  if($('promote'))$('promote').onclick=promote;
   var nv=document.querySelector('.nav'),on=nv&&nv.querySelector('.on');if(nv&&on)nv.scrollLeft=on.offsetLeft-(nv.clientWidth-on.offsetWidth)/2;
   refreshCalc();
 }
@@ -883,7 +885,56 @@ function refreshPreview(){
   var old=$('errbox');if(old)old.remove();
   if(cur.errs.length){var d=document.createElement('div');d.id='errbox';d.className='al bad';d.innerHTML=errInner(cur.errs);var mn=document.querySelector('main');if(mn)mn.appendChild(d);}
 }
+function tgt(){return S.target==='live'?'live':'test';}
+function targetCard(){
+  var t=tgt();
+  var b=function(k,l,c){var on=t===k;return '<button type="button" data-tg="'+k+'" style="flex:1;padding:11px 8px;border-radius:12px;border:2px solid '+(on?c:'rgba(128,128,128,.35)')+';background:'+(on?c:'transparent')+';color:'+(on?'#fff':'inherit')+';font:inherit;font-weight:700">'+l+'</button>';};
+  return '<section class="card"><div class="ch"><div class="ct"><h2>প্রকাশের লক্ষ্য</h2><div class="sub">টেস্ট: শুধু টেস্ট মোড চালু করা ফোনে যায়। লাইভ: সব ইউজার পায়।</div></div></div><div style="display:flex;gap:8px;margin:10px 0">'+b('test','🧪 টেস্ট','#d97706')+b('live','🌐 লাইভ','#16a34a')+'</div><button type="button" id="promote" class="btn"'+(S.busy?' disabled':'')+' style="width:100%">⬆ টেস্ট → লাইভ (টেস্ট ফাইল সবার জন্য)</button></section>';
+}
+function keysDiff(a,b){a=a||{};b=b||{};var o={};Object.keys(a).forEach(function(k){o[k]=1;});Object.keys(b).forEach(function(k){o[k]=1;});return Object.keys(o).filter(function(k){return k!=='rev'&&JSON.stringify(a[k])!==JSON.stringify(b[k]);});}
+function calcDiff(a,b){var m={};(a||[]).forEach(function(x){if(x)m[x.from]=JSON.stringify(x);});return (b||[]).filter(function(x){return x&&m[x.from]!==JSON.stringify(x);}).map(function(x){return x.from;});}
+async function publishTest(){
+  var isNote=S.tab==='note';
+  var cur=isNote?buildNotice():buildConfig();
+  if(cur.errs.length)return;
+  var name=(isNote?'notice':'config')+'-test.json';
+  if(!confirm('🧪 শুধু টেস্টে পাঠানো হবে ('+name+').\nসাধারণ ইউজার এটা পাবে না। শুধু টেস্ট মোড চালু করা ফোন পাবে।\n\nনিশ্চিত?'))return;
+  S.busy=true;S.msg=null;render();
+  try{
+    var f=await getFile(name);
+    await putFile(name,cur.obj,f.sha,'admin: test '+name);
+    setMsg('ok','🧪 টেস্টে পাঠানো হয়েছে ('+name+'). টেস্ট মোড চালু ফোনে অ্যাপ খুলে দেখুন। ঠিক থাকলে "টেস্ট → লাইভ" চাপুন।');
+  }catch(e){setMsg('bad',errText(e));if(e.status===401){S.token=null;}}
+  S.busy=false;render();window.scrollTo(0,0);
+}
+async function promote(){
+  var isNote=S.tab==='note';
+  var base=isNote?'notice':'config';
+  S.busy=true;S.msg=null;render();
+  try{
+    var t=await getFile(base+'-test.json');
+    if(!t.json){S.busy=false;setMsg('bad','টেস্ট ফাইল ('+base+'-test.json) নেই। আগে "টেস্ট" লক্ষ্যে প্রকাশ করুন।');render();return;}
+    var l=await getFile(base+'.json');
+    var ks=keysDiff(l.json,t.json);
+    if(!ks.length){S.busy=false;setMsg('ok','টেস্ট আর লাইভ একই, নতুন কিছু নেই।');render();return;}
+    var w=['টেস্টের '+base+' সবার জন্য লাইভ হবে।','বদলাচ্ছে: '+ks.join(', ')];
+    if(!isNote){var cd=calcDiff(l.json&&l.json.calc,t.json.calc);if(cd.length)w.push('হিসাবের নিয়ম (এই মাস থেকে): '+cd.join(', '));}
+    if(t.json.maint)w.push('⚠️ রক্ষণাবেক্ষণ চালু আছে!');
+    if(t.json.min&&t.json.min.hard)w.push('⚠️ কড়া আপডেট বাধ্যতামূলক!');
+    if(!confirm(w.join('\n')+'\n\nনিশ্চিত?')){S.busy=false;render();return;}
+    var o=t.json;
+    if(!isNote)o.rev=((l.json&&l.json.rev)||S.cfg.rev||0)+1;
+    var sha=await putFile(base+'.json',o,l.sha,'admin: update '+base+'.json');
+    var mk='ok',mt='✅ লাইভ হয়েছে ('+base+'.json). ফোনে কিছুক্ষণের মধ্যে পৌঁছাবে।';
+    if(isNote){S.noticeSha=sha;loadNotice(o);S.base.n=JSON.stringify(buildNotice().obj);}
+    else{S.cfgSha=sha;loadCfg(o);S.base.c=JSON.stringify(buildConfig().obj);var ar=await trySync(o);mk=ar.k;mt+=ar.t;}
+    S.hist.list=null;
+    setMsg(mk,mt);
+  }catch(e){setMsg('bad',errText(e));if(e.status===401){S.token=null;}}
+  S.busy=false;render();window.scrollTo(0,0);
+}
 async function publish(){
+  if(tgt()==='test')return publishTest();
   var isNote=S.tab==='note';
   var cur=isNote?buildNotice():buildConfig();
   if(cur.errs.length)return;
