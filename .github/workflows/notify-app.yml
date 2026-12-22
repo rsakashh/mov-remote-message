@@ -1,0 +1,46 @@
+name: notify-app
+
+# When the admin console (or anything else) changes config.json / notice.json (or the -test files),
+# send ONE silent Firebase message so the phones fetch the new files at once.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'config.json'
+      - 'notice.json'
+      - 'config-test.json'
+      - 'notice-test.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-app
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Which files changed
+        id: ch
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then BEFORE="HEAD~1"; fi
+          FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}" || true)
+          echo "$FILES"
+          if echo "$FILES" | grep -Eq '^(config|notice)\.json$'; then echo "live=1" >> "$GITHUB_OUTPUT"; else echo "live=0" >> "$GITHUB_OUTPUT"; fi
+          if echo "$FILES" | grep -Eq '^(config|notice)-test\.json$'; then echo "test=1" >> "$GITHUB_OUTPUT"; else echo "test=0" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install google-auth
+      - name: Send the silent message
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          SEND_LIVE: ${{ steps.ch.outputs.live }}
+          SEND_TEST: ${{ steps.ch.outputs.test }}
+        run: python .github/scripts/ping.py
