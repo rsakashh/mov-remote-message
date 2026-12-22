@@ -13,10 +13,5 @@
     "share": "My Overtime: A to Z   |   STARKAR"
   },
   "rate": 1,
-  "rev": 6,
-  "ads": {
-    "rewardGates": {
-      "direct": false
-    }
-  }
+  "rev": 7
 }
