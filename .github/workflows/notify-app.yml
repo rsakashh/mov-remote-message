@@ -3,6 +3,11 @@ name: notify-app
 # When the admin console (or anything else) changes config.json / notice.json (or the -test files),
 # send ONE silent Firebase message so the phones fetch the new files at once.
 on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which phones: test or live'
+        default: 'test'
   push:
     branches: [main]
     paths:
@@ -28,6 +33,10 @@ jobs:
       - name: Which files changed
         id: ch
         run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ github.event.inputs.target }}" = "live" ]; then echo "live=1" >> "$GITHUB_OUTPUT"; echo "test=0" >> "$GITHUB_OUTPUT"; else echo "live=0" >> "$GITHUB_OUTPUT"; echo "test=1" >> "$GITHUB_OUTPUT"; fi
+            exit 0
+          fi
           BEFORE="${{ github.event.before }}"
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then BEFORE="HEAD~1"; fi
           FILES=$(git diff --name-only "$BEFORE" "${{ github.sha }}" || true)
