@@ -86,6 +86,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:38px;background-ima
 .sw input:focus-visible{outline:2px solid var(--ac);outline-offset:2px;box-shadow:none}
 .tr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line2)}
 .tl2{flex:1;min-width:0;font-size:15px;font-weight:500}
+.sl{border-top:1px solid var(--line2);margin-top:10px}.sl:first-child{border-top:0;margin-top:0}.sl .sn{font-size:15px;font-weight:700;padding-top:10px}.sl .sh{font-size:12px;color:var(--sub);font-weight:400}
 .seg{display:flex;gap:3px;padding:3px;border-radius:13px;background:var(--field);border:1px solid var(--line2)}
 .seg button{flex:1;min-height:36px;padding:0 10px;border-radius:10px;border:0;background:transparent;color:var(--sub);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
 .seg button.on{background:var(--segon);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
@@ -342,6 +343,10 @@ function appSyncCard(){
 /* ---------- model <-> form ---------- */
 var DEF={allowance:2450,basicDiv:3,basicMul:2,dayDiv:30,otNum:2,otDiv:104,exact:0};
 var FLAG_KEYS=[['pdf','PDF ও WhatsApp শেয়ার'],['cloud','ক্লাউড সিঙ্ক'],['backup','ব্যাকআপ ও রিস্টোর'],['raise','বেতন বৃদ্ধি ক্যালকুলেটর'],['reminders','রিমাইন্ডার ও নোটিফিকেশন']];
+var ID_RE=/^ca-app-pub-\d{10,20}\/\d{6,15}$/;
+var AD_SLOTS=[['sticky','নিচের স্থির ব্যানার','সব ট্যাবের নিচে'],['salaryBanner','বেতন ট্যাবের ব্যানার','পেজের ভেতরে ২টা'],['salaryNative','বেতন ট্যাবের নেটিভ','ছবিসহ কার্ড'],['workersBanner','কর্মী তালিকার ব্যানার','প্রতি ২ কর্মীর পর'],['reportBanner','রিপোর্ট ট্যাবের ব্যানার','রিপোর্ট তালিকায়'],['detailBanner','রিপোর্ট বিস্তারিত পেজ','নিচে ২টা']];
+var AD_IDS=[['ot','OT ব্যানার (অ্যাপে এখনো ব্যবহার হয় না)'],['salary','বেতন ব্যানার (অ্যাপে এখনো ব্যবহার হয় না)'],['employee','ব্যানার — সব ব্যানার স্লটের ডিফল্ট'],['native','নেটিভ — ডিফল্ট'],['rewarded','রিওয়ার্ড ভিডিও']];
+var AD_GATES=[['details','রিপোর্টের বিস্তারিত খোলার আগে'],['pdf','PDF বানানোর আগে'],['wa','WhatsApp-এ পাঠানোর আগে'],['direct','বেতন ট্যাব থেকে বিস্তারিত (সরাসরি ভিডিও)']];
 var NT_COL={info:'#3b82f6',success:'#10b981',warning:'#f59e0b',error:'#ef4444'};
 function ob(x){return x&&typeof x==='object'&&!Array.isArray(x)?JSON.parse(JSON.stringify(x)):{};}
 function newDate(){return 'n'+Date.now().toString(36);}
@@ -500,13 +505,32 @@ function buildConfig(){
     calc.push(o);
   });
   if(calc.length)out.calc=calc;
-  var ads={};['salary','workers','report','banner','native'].forEach(function(k){if(typeof S.cfg.ads[k]==='boolean')ads[k]=S.cfg.ads[k];});
+  var AD=S.cfg.ads,ads={};
+  ['enabled','salary','workers','report','banner','native','rewarded','adfreeCard','testMode','nonPersonalized'].forEach(function(k){if(typeof AD[k]==='boolean')ads[k]=AD[k];});
+  sched(AD,ads,errs,'বিজ্ঞাপন (মূল সুইচ): ');
+  [['adfreeNeed','বিজ্ঞাপনমুক্ত: কয়টা বিজ্ঞাপন',1,5,true],['adfreeHours','বিজ্ঞাপনমুক্ত: কত ঘণ্টা',1,72,true],['rewardGapMin','রিওয়ার্ডের ফাঁক (মিনিট)',0,120,false],['graceDays','নতুন ইউজারের বিজ্ঞাপনহীন দিন',0,60,true]].forEach(function(k){
+    var v=String(AD[k[0]]==null?'':AD[k[0]]).trim();if(v==='')return;
+    var n=Number(v);
+    if(!isFinite(n)||n<k[2]||n>k[3]||(k[4]&&Math.round(n)!==n))errs.push(k[1]+': '+k[2]+' থেকে '+k[3]+(k[4]?' এর পূর্ণসংখ্যা দিন':' এর মধ্যে সংখ্যা দিন'));else ads[k[0]]=n;
+  });
+  var gts={};AD_GATES.forEach(function(k){if(AD.rewardGates&&AD.rewardGates[k[0]]===false)gts[k[0]]=false;});
+  if(Object.keys(gts).length)ads.rewardGates=gts;
   var ids={};
-  [['ot','OT ব্যানার'],['salary','বেতন ব্যানার'],['employee','কর্মী/রিপোর্ট ব্যানার'],['native','নেটিভ']].forEach(function(k){
-    var v=String((S.cfg.ads.ids||{})[k[0]]||'').trim();if(v==='')return;
-    if(!/^ca-app-pub-\d{10,20}\/\d{6,15}$/.test(v))errs.push(k[1]+' ইউনিট আইডি ভুল (ca-app-pub-XXXX/YYYY)');else ids[k[0]]=v;
+  AD_IDS.forEach(function(k){
+    var v=String((AD.ids||{})[k[0]]||'').trim();if(v==='')return;
+    if(!ID_RE.test(v))errs.push(k[1]+' ইউনিট আইডি ভুল (ca-app-pub-XXXX/YYYY)');else ids[k[0]]=v;
   });
   if(Object.keys(ids).length)ads.ids=ids;
+  var sl={};
+  AD_SLOTS.forEach(function(sd){
+    var src=(AD.slots&&AD.slots[sd[0]])||{},o={},tag=sd[1]+': ';
+    if(typeof src.on==='boolean')o.on=src.on;
+    var v=String(src.id||'').trim();
+    if(v!==''){if(!ID_RE.test(v))errs.push(tag+'ইউনিট আইডি ভুল (ca-app-pub-XXXX/YYYY)');else o.id=v;}
+    sched(src,o,errs,tag);
+    if(Object.keys(o).length)sl[sd[0]]=o;
+  });
+  if(Object.keys(sl).length)ads.slots=sl;
   if(Object.keys(ads).length)out.ads=ads;
   var d={},D=S.cfg.defaults;
   var nr=String(D.nightRate==null?'':D.nightRate).trim();
@@ -702,7 +726,8 @@ function navFlags(){
   var f={},c=S.cfg||{},mn=c.min||{},mt=c.maint||{},fl=c.flags||{},ad=c.ads||{};
   if(mt.on===true||String(mn.hard||'').trim())f.emerg='bad';
   else if(String(mn.soft||'').trim()||FLAG_KEYS.some(function(k){return fl[k[0]]===false;}))f.emerg='warn';
-  if(['salary','workers','report','banner','native'].some(function(k){return ad[k]===false;}))f.ads='warn';
+  if(['enabled','salary','workers','report','banner','native','rewarded','adfreeCard'].some(function(k){return ad[k]===false;})||Object.keys(ad.slots||{}).some(function(k){return ad.slots[k]&&ad.slots[k].on===false;}))f.ads='warn';
+  if(ad.enabled===false||ad.testMode===true)f.ads='bad';
   if(S.notice&&S.notice.active&&(String(S.notice.title).trim()||String(S.notice.message).trim()))f.note='ok';
   return f;
 }
@@ -728,8 +753,12 @@ function viewMain(){
     h+='<button class="btn seam full" id="addRule" type="button">'+ic('plus')+'নতুন নিয়ম যোগ</button>';
   }
   if(S.tab==='ads'){
-    h+=sec('ads','বিজ্ঞাপনের সুইচ','সর্বশেষ প্রকাশিত মানই ফোনে চলে। জরুরি হলে "বন্ধ" দিন।',tri('ads.salary','বেতন ট্যাব','চালু','বন্ধ')+tri('ads.workers','কর্মী ট্যাব','চালু','বন্ধ')+tri('ads.report','রিপোর্ট ট্যাব','চালু','বন্ধ')+tri('ads.banner','সব ব্যানার একসাথে','চালু','বন্ধ')+tri('ads.native','নেটিভ বিজ্ঞাপন','চালু','বন্ধ'));
-    h+=sec('code','বিজ্ঞাপন ইউনিট আইডি বদল','ফাঁকা = অ্যাপের নিজের আইডি। শুধু নিজের AdMob আইডি দিন। পরীক্ষার আইডি দিলে নিজে বিজ্ঞাপনে ক্লিক করবেন না।',tf('OT ব্যানার','ads.ids.ot','ca-app-pub-…/…')+tf('বেতন ব্যানার','ads.ids.salary','ca-app-pub-…/…')+tf('কর্মী/রিপোর্ট ব্যানার','ads.ids.employee','ca-app-pub-…/…')+tf('নেটিভ (বেতন)','ads.ids.native','ca-app-pub-…/…'));
+    h+=sec('ads','মূল সুইচ','সর্বশেষ প্রকাশিত মানই ফোনে চলে। অ্যাপ খোলা থাকলেও ৩–৫ মিনিটের মধ্যে ধরে, বন্ধ করে খুলতে হয় না। "বদলাবে না" = অ্যাপের নিজের মান।',tri('ads.enabled','সব বিজ্ঞাপন (ব্যানার, নেটিভ, রিওয়ার্ড, বিজ্ঞাপনমুক্ত কার্ড)','চালু','বন্ধ')+tri('ads.testMode','টেস্ট বিজ্ঞাপন (Google-এর টেস্ট আইডি, আয় হয় না)','চালু','বন্ধ')+tri('ads.nonPersonalized','শুধু নন-পার্সোনালাইজড বিজ্ঞাপন','চালু','বন্ধ')+schedHtml('ads'));
+    h+=sec('ads','ধরন অনুযায়ী','একটা ধরন বন্ধ করলে ওই ধরনের সব স্লট বন্ধ।',tri('ads.banner','সব ব্যানার একসাথে','চালু','বন্ধ')+tri('ads.native','নেটিভ বিজ্ঞাপন','চালু','বন্ধ')+tri('ads.rewarded','রিওয়ার্ড ভিডিও (বন্ধ করলে বিজ্ঞাপনমুক্ত কার্ডও লুকায়)','চালু','বন্ধ')+tri('ads.adfreeCard','বিজ্ঞাপনমুক্ত কার্ড (বেতন ট্যাবে)','দেখাবে','লুকাবে'));
+    h+=sec('ads','কোথায় কোন বিজ্ঞাপন','প্রতিটা জায়গা আলাদা চালু/বন্ধ করা যায়, চাইলে আলাদা ইউনিট আইডি ও সময়সূচিও। "বদলাবে না" থাকলে নিচের পেজ-সুইচ ও ডিফল্ট আইডি চলে।',AD_SLOTS.map(function(sd){var pf='ads.slots.'+sd[0];return '<div class="sl"><div class="sn">'+sd[1]+' <span class="sh">'+sd[2]+'</span></div>'+tri(pf+'.on','অবস্থা','চালু','বন্ধ')+tf('আলাদা ইউনিট আইডি (ঐচ্ছিক)',pf+'.id','ca-app-pub-…/…')+schedHtml(pf)+'</div>';}).join(''));
+    h+=sec('ads','পেজ সুইচ (পুরনো নিয়ম)','উপরের কোনো জায়গায় "বদলাবে না" থাকলে সেটা এই পেজ-সুইচ অনুযায়ী চলে। অ্যাপের নিজের মান: বেতন চালু, কর্মী ও রিপোর্ট বন্ধ।',tri('ads.salary','বেতন ট্যাব (স্থির ব্যানার, ব্যানার, নেটিভ)','চালু','বন্ধ')+tri('ads.workers','কর্মী ট্যাব','চালু','বন্ধ')+tri('ads.report','রিপোর্ট ট্যাব ও বিস্তারিত পেজ','চালু','বন্ধ'));
+    h+=sec('ads','রিওয়ার্ড ও বিজ্ঞাপনমুক্ত','ফাঁকা = অ্যাপের নিজের মান।','<div class="g2">'+tf('কয়টা বিজ্ঞাপন দেখলে (১–৫, ডিফল্ট ২)','ads.adfreeNeed','2')+tf('কত ঘণ্টা বিজ্ঞাপনমুক্ত (১–৭২, ডিফল্ট ২৪)','ads.adfreeHours','24')+'</div><div class="g2">'+tf('দুই রিওয়ার্ডের ফাঁক, মিনিট (০–১২০, ডিফল্ট ৩)','ads.rewardGapMin','3')+tf('নতুন ইউজারের প্রথম কত দিন বিজ্ঞাপন নেই (০–৬০)','ads.graceDays','0')+'</div><div class="sub" style="margin:4px 0 2px">কোথায় রিওয়ার্ড বিজ্ঞাপন আসবে (টিক সরালে সরাসরি খুলবে):</div>'+AD_GATES.map(function(k){return chk('ads.rewardGates.'+k[0],k[1],false);}).join('')+'<div class="hint">নতুন ইউজারের দিন গোনা শুরু হয় এই আপডেটের পর প্রথম খোলা থেকে, তাই পুরনো ইউজারও ওই কদিন বিজ্ঞাপন পাবে না।</div>');
+    h+=sec('code','বিজ্ঞাপন ইউনিট আইডি (ডিফল্ট)','ফাঁকা = অ্যাপের নিজের আইডি। শুধু নিজের AdMob আইডি দিন। পরীক্ষার আইডি দিলে নিজে বিজ্ঞাপনে ক্লিক করবেন না। কোনো জায়গায় আলাদা আইডি দিলে সেটাই আগে।',AD_IDS.map(function(k){return tf(k[1],'ads.ids.'+k[0],'ca-app-pub-…/…');}).join(''));
     h+=sec('coins','নতুন কর্মীর ডিফল্ট','ফাঁকা = বদলাবে না','<div class="g2">'+tf('নাইট রেট (৳)','defaults.nightRate')+tf('কার্যদিবস','defaults.workDays')+'</div>'+tri('defaults.bonusOn','বোনাস সুইচ (শুরুতে)','চালু','বন্ধ')+tf('বোনাসের ডিফল্ট পরিমাণ (৳)','defaults.bonusAmt'));
   }
   if(S.tab==='emerg'){
@@ -920,6 +949,8 @@ async function promote(){
     var w=['টেস্টের '+base+' সবার জন্য লাইভ হবে।','বদলাচ্ছে: '+ks.join(', ')];
     if(!isNote){var cd=calcDiff(l.json&&l.json.calc,t.json.calc);if(cd.length)w.push('হিসাবের নিয়ম (এই মাস থেকে): '+cd.join(', '));}
     if(t.json.maint)w.push('⚠️ রক্ষণাবেক্ষণ চালু আছে!');
+    if(t.json.ads&&t.json.ads.enabled===false)w.push('⚠️ সব বিজ্ঞাপন বন্ধ হবে!');
+    if(t.json.ads&&t.json.ads.testMode===true)w.push('⚠️ টেস্ট বিজ্ঞাপন চালু: সবার ফোনে টেস্ট বিজ্ঞাপন দেখাবে, আয় হবে না!');
     if(t.json.min&&t.json.min.hard)w.push('⚠️ কড়া আপডেট বাধ্যতামূলক!');
     if(!confirm(w.join('\n')+'\n\nনিশ্চিত?')){S.busy=false;render();return;}
     var o=t.json;
@@ -950,6 +981,9 @@ async function publish(){
     if(!isNote)w.push('সিরিয়াল নম্বর হবে S'+nextRev+' (অ্যাপের ফুটারে দেখাবে)।');
     if(o.flags)w.push('বন্ধ হবে: '+FLAG_KEYS.filter(function(k){return o.flags[k[0]]===false;}).map(function(k){return k[1];}).join(', '));
     if(o.ads&&o.ads.ids)w.push('বিজ্ঞাপন আইডি বদলাচ্ছে।');
+    if(o.ads&&o.ads.slots)w.push('জায়গা অনুযায়ী বিজ্ঞাপনের সেটিং বদলাচ্ছে।');
+    if(o.ads&&o.ads.enabled===false)w.push('⚠️ সব বিজ্ঞাপন বন্ধ হবে!');
+    if(o.ads&&o.ads.testMode===true)w.push('⚠️ লাইভে টেস্ট বিজ্ঞাপন চালু: সবার ফোনে টেস্ট বিজ্ঞাপন দেখাবে, আয় হবে না!');
   }
   if(!confirm(w.join('\n')+'\n\nনিশ্চিত?'))return;
   S.busy=true;S.msg=null;render();
